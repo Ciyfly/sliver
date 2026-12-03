@@ -20,7 +20,9 @@ package rpc
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"time"
 
 	"github.com/bishopfox/sliver/protobuf/clientpb"
 	"github.com/bishopfox/sliver/protobuf/commonpb"
@@ -128,6 +130,25 @@ func (rpc *Server) GetSystem(ctx context.Context, req *clientpb.GetSystemReq) (*
 			return nil, rpcError(err)
 		}
 		shellcode, _ = os.ReadFile(shellcodePath)
+
+		// Save the implant config in the database so that the server recognizes
+		// it when the new SYSTEM implant tries to connect.
+		req.Config.ID = ""
+		savedConfig, err := db.SaveImplantConfig(req.Config)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		build.ImplantConfigID = savedConfig.ID
+
+		/* Save the build in the database so that the server recognizes it when
+		   it tries to connect. The build may reuse the name of the implant it
+		   was spawned from, so create a unique name for the database.
+		*/
+		build.Name = fmt.Sprintf("%s_%d", build.Name, time.Now().Unix())
+		_, err = db.SaveImplantBuild(build)
+		if err != nil {
+			return nil, rpcError(err)
+		}
 	}
 	data, err := proto.Marshal(&sliverpb.InvokeGetSystemReq{
 		Data:           shellcode,
