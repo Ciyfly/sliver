@@ -97,6 +97,14 @@ func (r *runner) downloadZig(platform zigPlatform) error {
 		return err
 	}
 	destPath := filepath.Join(outputDir, platform.localName)
+	if !platformSelected(platform.os, platform.arch) {
+		return nil
+	}
+	if existingNonEmpty(destPath) {
+		r.zigIndex++
+		r.logger.Logf("Skip zig %s/%s (already present)", platform.os, platform.arch)
+		return nil
+	}
 	if err := os.RemoveAll(destPath); err != nil {
 		return fmt.Errorf("remove existing zig file: %w", err)
 	}

@@ -44,6 +44,11 @@ func (r *runner) buildGoAssets() error {
 			os:         "linux",
 			arch:       "amd64",
 			archiveExt: "tar.gz",
+			// includeSrc: 上游只有 darwin 两条会生成 src.zip；而 src.zip 是**平台无关**的
+			// Go 源码包，运行时必用（server/assets/assets-helpers.go 解包到 $SLIVER_HOME/go/src，
+			// garble 打补丁依赖它）。当用 SLIVER_ASSET_PLATFORMS 过滤掉 darwin 时必须由
+			// linux 条目补上，否则 clean 构建产出的二进制缺 src.zip，混淆编译会静默降级/失败。
+			includeSrc: true,
 			toolRemoves: []string{
 				"pkg/tool/linux_amd64/doc",
 				"pkg/tool/linux_amd64/tour",
@@ -54,6 +59,7 @@ func (r *runner) buildGoAssets() error {
 			os:         "linux",
 			arch:       "arm64",
 			archiveExt: "tar.gz",
+			includeSrc: true, // 同 linux/amd64：过滤掉 darwin 后由 linux 条目负责产出 src.zip
 			toolRemoves: []string{
 				"pkg/tool/linux_arm64/doc",
 				"pkg/tool/linux_arm64/tour",
@@ -83,9 +89,17 @@ func (r *runner) buildGoAssets() error {
 	}
 
 	for _, platform := range platforms {
+		if !platformSelected(platform.os, platform.arch) {
+			continue
+		}
 		label := fmt.Sprintf("%s/%s", platform.os, platform.arch)
 		r.goIndex++
 		r.logger.Logf("Fetch go %s (%d/%d)", label, r.goIndex, goTotal)
+
+		if existingNonEmpty(filepath.Join(r.outputDir, platform.os, platform.arch, "go.zip")) {
+			r.logger.Logf("Skip go %s (already present)", label)
+			continue
+		}
 
 		archiveName := fmt.Sprintf("go%s.%s-%s.%s", goVersion, platform.os, platform.arch, platform.archiveExt)
 		archiveURL := fmt.Sprintf("https://dl.google.com/go/%s", archiveName)

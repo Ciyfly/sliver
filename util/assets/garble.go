@@ -55,6 +55,9 @@ func (r *runner) buildGarbleAssets() error {
 	}
 
 	for _, platform := range platforms {
+		if !platformSelected(platform.os, platform.arch) {
+			continue
+		}
 		r.garbleIndex++
 		r.logger.Logf("Fetch garble %s/%s (%d/%d)", platform.os, platform.arch, r.garbleIndex, garbleTotal)
 		outputDir := filepath.Join(r.outputDir, platform.os, platform.arch)
@@ -62,6 +65,10 @@ func (r *runner) buildGarbleAssets() error {
 			return err
 		}
 		destPath := filepath.Join(outputDir, platform.filename)
+		if existingNonEmpty(destPath) {
+			r.logger.Logf("Skip garble %s/%s (already present)", platform.os, platform.arch)
+			continue
+		}
 		if err := r.downloadFile(platform.url, destPath); err != nil {
 			return err
 		}
