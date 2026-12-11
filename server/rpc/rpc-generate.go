@@ -676,6 +676,27 @@ func (rpc *Server) GenerateExternalSaveBuild(ctx context.Context, req *clientpb.
 	return &commonpb.Empty{}, nil
 }
 
+// fillWasmEncoderAssetData copies wasm traffic encoder bytes into the external
+// build config. EncoderAsset only stores the file name, while the Go implant
+// reads these files into its build template; external builders need the bytes
+// inline to embed the same encoders.
+func fillWasmEncoderAssetData(config *clientpb.ImplantConfig, readFile func(string) ([]byte, error)) error {
+	if config == nil {
+		return nil
+	}
+	for _, asset := range config.Assets {
+		if asset == nil || !strings.HasSuffix(asset.Name, ".wasm") || len(asset.Data) != 0 {
+			continue
+		}
+		wasm, err := readFile(asset.Name)
+		if err != nil {
+			return status.Errorf(codes.Internal, "load traffic encoder %s: %v", asset.Name, err)
+		}
+		asset.Data = wasm
+	}
+	return nil
+}
+
 // GenerateExternalGetImplantConfig - Get an implant config for external builder
 func (rpc *Server) GenerateExternalGetBuildConfig(ctx context.Context, req *clientpb.ImplantBuild) (*clientpb.ExternalImplantConfig, error) {
 	if err := rpc.authorizeBuilderForExternalBuild(ctx, req.Name, req.ID); err != nil {
@@ -696,6 +717,12 @@ func (rpc *Server) GenerateExternalGetBuildConfig(ctx context.Context, req *clie
 	httpC2Config, err := db.LoadHTTPC2ConfigByName(implantConfig.HTTPC2ConfigName)
 	if err != nil {
 		return nil, rpcError(err)
+	}
+
+	// Traffic encoder modules are not persisted in the database; read them from
+	// the server filesystem (the same root the Go implant template uses).
+	if err := fillWasmEncoderAssetData(implantConfig, encoders.TrafficEncoderFS.ReadFile); err != nil {
+		return nil, err
 	}
 
 	encoders := map[string]uint64{
