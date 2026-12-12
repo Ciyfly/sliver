@@ -420,6 +420,13 @@ type EncoderAsset struct {
 	Name string
 }
 
+// BeforeCreate - 每个资产行必须有自己的主键；否则所有配置共用同一个全零
+// UUID，后保存的资产会把前一行的 implant_config_id 覆盖掉。
+func (t *EncoderAsset) BeforeCreate(tx *gorm.DB) (err error) {
+	t.ID = NewUUID()
+	return nil
+}
+
 func (t *EncoderAsset) ToProtobuf() *commonpb.File {
 	return &commonpb.File{Name: t.Name}
 }

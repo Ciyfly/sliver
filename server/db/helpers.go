@@ -76,7 +76,9 @@ func ImplantConfigWithC2sByID(id string) (*clientpb.ImplantConfig, error) {
 		return nil, ErrRecordNotFound
 	}
 	config := models.ImplantConfig{}
-	err := Session().Where(&models.ImplantConfig{
+	// Preload Assets：外部构建器通过此函数取构建配置，编码器资产只有文件名，
+	// 漏掉预加载会让服务端以为没有资产，wasm 字节就补不进构建配置。
+	err := Session().Preload("Assets").Where(&models.ImplantConfig{
 		ID: configID,
 	}).First(&config).Error
 	if err != nil {
